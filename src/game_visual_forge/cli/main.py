@@ -66,6 +66,7 @@ from game_visual_forge.cli.audio import (
 )
 from game_visual_forge.cli.music import dispatch_music_command, register_music_commands
 from game_visual_forge.cli.image import dispatch_image_command, register_image_commands
+from game_visual_forge.cli.mesh import dispatch_mesh_command, register_mesh_commands
 from game_visual_forge.contracts import AssetBrief, JobState, JobStatus, load_json
 from game_visual_forge.contracts import MapSourceType
 from game_visual_forge.contracts.serialization import dump_json
@@ -85,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = _ArgumentParser(prog="game-visual-forge")
     commands = parser.add_subparsers(dest="command", required=True)
     register_image_commands(commands)
+    register_mesh_commands(commands)
     mcp = commands.add_parser("mcp", help="Project-provided provider MCP bridges")
     mcp_commands = mcp.add_subparsers(dest="mcp_command", required=True)
     mcp_serve = mcp_commands.add_parser("serve")
@@ -579,6 +581,8 @@ def main(argv: list[str] | None = None) -> int:
             payload = run_audio_provider_show_config()
         elif args.command == "audio" and args.audio_command == "music":
             payload = dispatch_music_command(args)
+        elif args.command == "mesh":
+            payload = dispatch_mesh_command(args)
         else:
             raise ValueError("unsupported command")
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))

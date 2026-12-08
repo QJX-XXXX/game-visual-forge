@@ -2,11 +2,11 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Game Visual Forge is a collection of Agent Skills for 2D game development**, covering the creation and delivery of maps, character sprites, animation frames, sound effects, and background music.
+**Game Visual Forge is a collection of Agent Skills for 2D and 3D game development**, covering the creation and delivery of 2D maps, character sprites, animation frames, Blender-normalized 3D assets, sound effects, and background music.
 
-Describe what you need in natural language. The Agent assists with asset generation, background cleanup, sprite-sheet assembly, video frame extraction, and quality checks, producing transparent PNGs, animation sheets, GIF previews, map data, and WAV audio, with Unity import support.
+Describe what you need in natural language. The Agent assists with asset generation, background cleanup, sprite-sheet assembly, video frame extraction, Blender 3D normalization, and quality checks, producing transparent PNGs, animation sheets, GIF previews, map data, normalized GLB/FBX meshes, and WAV audio, with Unity import support.
 
-Use the five skills independently or combine them into an asset production workflow. Image generation prioritizes the Agent's native tools, with external generation available through APIs, CLIs, and MCP integrations for platforms including MiniMax, Jimeng, and Wanxiang. Environment setup guidance is available when needed. Tool installation and paid generation require user confirmation.
+Use the six skills independently or combine them into an asset production workflow. Image generation prioritizes the Agent's native tools, with external generation available through APIs, CLIs, and MCP integrations for platforms including MiniMax, Jimeng, and Wanxiang. Environment setup guidance is available when needed. Tool installation and paid generation require user confirmation.
 
 ## Skills
 
@@ -14,6 +14,7 @@ Use the five skills independently or combine them into an asset production workf
 | --- | --- | --- |
 | [`forge-2d-map`](skills/forge-2d-map/SKILL.md) | Playable 2D maps, Tilemaps, terrain, props, collision, and Unity handoff | Map bundle, preview, placement data, quality evidence |
 | [`forge-2d-sprite`](skills/forge-2d-sprite/SKILL.md) | Characters, creatures, NPCs, props, effects, and animation sheets | Clean sprite sheets, frames, GIF previews, metadata |
+| [`forge-3d-asset`](skills/forge-3d-asset/SKILL.md) | 3D props, environment pieces, and rig-ready T/A-pose characters via Blender | Normalized GLB/FBX, 4-view renders, pose & Unity manifest |
 | [`forge-video-to-sprite`](skills/forge-video-to-sprite/SKILL.md) | Turn existing, MiniMax Hailuo, Jimeng, or optional ComfyUI MiniMax H3 video into sprite frames. | Extracted frames, sprite strips, GIF previews, metadata |
 | [`forge-text-audio`](skills/forge-text-audio/SKILL.md) | Explicitly requested SFX, UI sounds, action sounds, and ambience | Reviewed 44,100 Hz 16-bit PCM WAV and Unity AudioClip manifest |
 | [`forge-game-music`](skills/forge-game-music/SKILL.md) | Game BGM, light music, looping beds, and strict instrumental tracks | Reviewed 44,100 Hz stereo WAV, music review, and optional Unity manifest |
@@ -31,6 +32,7 @@ Use the five skills independently or combine them into an asset production workf
 - Generated video routes support explicit existing, MiniMax Hailuo, Jimeng, or optional ComfyUI MiniMax H3 selection; tools and credentials are configured manually and never switched automatically.
 - `forge-text-audio` uses the official local Stable Audio 3 `small-sfx` model through the isolated `stable-audio-3` runtime. It supports text-to-audio, redraw, inpaint, and continue modes, with WAV-only delivery and a final listening review.
 - `forge-game-music` uses local Comfy Desktop MiniMax Music 3 by default; Stable Audio 3 is a documented cloud fallback and Suno remains gated until its official API schema and game terms are verified.
+- `forge-3d-asset` runs read-only preflight, gates host-MCP 3D generation (Meshy/Tripo via `blender-mcp` or `unityMCP`), normalizes props and rig-ready T/A-pose characters in Blender 3.6+ (live MCP or headless CLI) with 4 orthographic review renders, and offers a zero-dependency offline handoff bundle in bare environments.
 
 ## Showcase
 
@@ -77,7 +79,6 @@ Soldier Idle, Walk, and Attack retain their prefab anchors and animation referen
 
 `forge-text-audio` produced the wooden UI click and hammer strikes locally with Stable Audio 3 Small-SFX.
 [Wooden click WAV](assets/readme/stable-audio-3-small-sfx-wooden-ui-click.wav)
-![Wooden click waveform](assets/readme/stable-audio-3-small-sfx-wooden-ui-click-waveform.png)
 ![Wooden click spectrum](assets/readme/stable-audio-3-small-sfx-wooden-ui-click-spectrum.png)
 [Hammer WAV 1](assets/readme/stable-audio-3-small-sfx-blacksmith-hammer-01.wav) · [Hammer WAV 2](assets/readme/stable-audio-3-small-sfx-blacksmith-hammer-02.wav) · [Hammer WAV 3](assets/readme/stable-audio-3-small-sfx-blacksmith-hammer-03.wav)
 
@@ -93,7 +94,7 @@ The local Comfy Desktop MiniMax Music 3 example is 60 seconds of instrumental BG
 - [MiniMax H3 Prompt Writing Skill official installation](https://github.com/MiniMax-AI/MiniMax-H3/blob/main/skills/README.md#installation)
 
 The unified guide contains both a copyable Agent request and the complete
-manual installation flow. It installs the five core Forge Skills only.
+manual installation flow. It installs the six core Forge Skills only.
 Optional workflows are opt-in. The Agent asks whether to enable them, inspects
 first, then asks again before installing missing components.
 
@@ -117,6 +118,10 @@ one walkable wooden bridge, building entrances, collision, and a Unity Tilemap.
 ```text
 Use forge-2d-sprite to create a modern pixel-art player walk sheet with
 transparent output and a preview GIF.
+```
+
+```text
+Use forge-3d-asset to normalize a 1.75m T-pose knight under 15,000 tris in Blender with 4-view renders and Unity GLB/FBX exports.
 ```
 
 ```text

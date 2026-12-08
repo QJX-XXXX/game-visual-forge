@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forge 3D Asset"
+  short_description: "Normalize, pose-check, and deliver 3D game assets via Blender"
+  default_prompt: "Use $forge-3d-asset to run read-only preflight, enforce paid MCP confirmation gates, normalize 3D props or T-pose/A-pose characters in Blender, verify 4-view renders, and deliver engine-ready assets."

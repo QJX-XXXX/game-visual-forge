@@ -132,7 +132,7 @@ class PythonEnvironmentTests(unittest.TestCase):
             self.assertEqual(report["suggested_commands"], [])
 
     def test_all_skill_launchers_explain_old_python_before_runtime_import(self):
-        for skill in ("forge-2d-sprite", "forge-2d-map", "forge-video-to-sprite", "forge-text-audio", "forge-game-music"):
+        for skill in ("forge-2d-sprite", "forge-2d-map", "forge-3d-asset", "forge-video-to-sprite", "forge-text-audio", "forge-game-music"):
             with self.subTest(skill=skill):
                 errors = io.StringIO()
                 with patch.object(sys, "version_info", (3, 10, 0)), contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as stopped:

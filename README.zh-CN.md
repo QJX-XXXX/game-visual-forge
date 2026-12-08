@@ -2,11 +2,11 @@
 
 [English](README.md) | 简体中文
 
-**Game Visual Forge 是面向 2D 游戏开发的 Agent Skills 集合**，涵盖地图、角色精灵、动画序列帧、音效和背景音乐的制作与交付。
+**Game Visual Forge 是面向 2D 与 3D 游戏开发的 Agent Skills 集合**，涵盖 2D 地图、角色精灵、动画序列帧、经 Blender 规整的 3D 资产、音效和背景音乐的制作与交付。
 
-用自然语言描述需求，由 Agent 协助完成素材生成、背景清理、图集整理、视频抽帧和质量检查，输出透明 PNG、动画图集、GIF 预览、地图数据及 WAV 音频，并提供 Unity 导入支持。
+用自然语言描述需求，由 Agent 协助完成素材生成、背景清理、图集整理、视频抽帧、Blender 3D 规整与质量检查，输出透明 PNG、动画图集、GIF 预览、地图数据、标准化 GLB/FBX 模型及 WAV 音频，并提供 Unity 导入支持。
 
-五个技能可以独立使用，也可组合完成素材制作流程。生图优先使用 Agent 自带能力，外部生成支持通过 API、CLI 和 MCP 接入 MiniMax、即梦、万相等平台。缺少运行环境时提供配置指引，工具安装与付费生成均由用户确认。
+六个技能可以独立使用，也可组合完成素材制作流程。生图优先使用 Agent 自带能力，外部生成支持通过 API、CLI 和 MCP 接入 MiniMax、即梦、万相等平台。缺少运行环境时提供配置指引，工具安装与付费生成均由用户确认。
 
 ## Skills
 
@@ -14,6 +14,7 @@
 | --- | --- | --- |
 | [`forge-2d-map`](skills/forge-2d-map/SKILL.md) | 可行走的 2D 地图、Tilemap、地形、道具、碰撞和 Unity 交付 | 地图包、预览、放置数据、质量证据 |
 | [`forge-2d-sprite`](skills/forge-2d-sprite/SKILL.md) | 角色、生物、NPC、道具、特效和动画图集 | 透明精灵图集、帧文件、GIF 预览、元数据 |
+| [`forge-3d-asset`](skills/forge-3d-asset/SKILL.md) | 3D 道具、环境摆件与绑定就绪的 T/A-Pose 角色（经 Blender 规整） | 标准化 GLB/FBX、四视图、Pose 报告与 Unity 清单 |
 | [`forge-video-to-sprite`](skills/forge-video-to-sprite/SKILL.md) | 将现有或由海螺/MiniMax、即梦及可选 ComfyUI MiniMax H3 生成的视频转换为精灵帧。 | 抽帧、精灵条、GIF 预览、元数据 |
 | [`forge-text-audio`](skills/forge-text-audio/SKILL.md) | 明确请求的 SFX、UI 音效、动作音效和环境音 | 审核后的 44,100 Hz 16-bit PCM WAV 与 Unity AudioClip 清单 |
 | [`forge-game-music`](skills/forge-game-music/SKILL.md) | 游戏背景音乐、轻音乐、循环配乐和严格纯音乐 | 审核后的 44,100 Hz 立体声 WAV 与可选 Unity 清单 |
@@ -31,6 +32,7 @@
 - 视频生成支持明确选择现有、海螺/MiniMax、即梦或可选 ComfyUI MiniMax H3 路线；工具和凭据由用户手动配置，不会自动切换。
 - `forge-text-audio` 使用隔离的官方 Stable Audio 3 `small-sfx` 本地运行时，支持 text-to-audio、redraw、inpaint 和 continue，只交付 WAV，并要求最终试听审核。
 - `forge-game-music` 默认使用 Comfy Desktop MiniMax Music 3；Stable Audio 3 是有官方资料的云端备用，Suno 在官方 API 字段和游戏商用条款核验前保持门禁。
+- `forge-3d-asset` 先做只读环境预检，通过宿主 MCP（`blender-mcp` / `unityMCP` 接入 Meshy/Tripo）受控生成或接入现有模型，并在 Blender 3.6+（实时 MCP 或无头 CLI）中完成缩放、底部原点归零、保 UV 减面、角色 T/A-Pose 几何防粘连检查与四视图渲染；裸环境提供零依赖离线交付包。
 
 ## 展示
 
@@ -77,7 +79,6 @@ Soldier 的待机、行走和攻击动作沿用预制体的锚点和动画引用
 
 `forge-text-audio` 通过本地 Stable Audio 3 Small-SFX 生成木质点击和打铁音效。
 [木质点击 WAV](assets/readme/stable-audio-3-small-sfx-wooden-ui-click.wav)
-![木质点击波形](assets/readme/stable-audio-3-small-sfx-wooden-ui-click-waveform.png)
 ![木质点击频谱](assets/readme/stable-audio-3-small-sfx-wooden-ui-click-spectrum.png)
 [打铁 WAV 1](assets/readme/stable-audio-3-small-sfx-blacksmith-hammer-01.wav) · [打铁 WAV 2](assets/readme/stable-audio-3-small-sfx-blacksmith-hammer-02.wav) · [打铁 WAV 3](assets/readme/stable-audio-3-small-sfx-blacksmith-hammer-03.wav)
 
@@ -92,7 +93,7 @@ Soldier 的待机、行走和攻击动作沿用预制体的锚点和动画引用
 - [Comfy MCP 官方安装说明](https://docs.comfy.org/agent-tools/mcp#installation)
 - [MiniMax H3 Prompt Writing Skill 官方安装说明](https://github.com/MiniMax-AI/MiniMax-H3/blob/main/skills/README.md#installation)
 
-统一指南同时包含可复制给 Agent 的请求和完整手动安装流程。核心流程只安装五个 Forge Skills。可选工作流必须由用户主动选择启用；Agent 会先询问是否启用，先检查，
+统一指南同时包含可复制给 Agent 的请求和完整手动安装流程。核心流程只安装六个 Forge Skills。可选工作流必须由用户主动选择启用；Agent 会先询问是否启用，先检查，
 再在安装缺失组件前二次确认。
 
 Provider 配置与核心 Skill 安装分开处理。核心安装不会自动安装 Provider、
@@ -112,6 +113,10 @@ FFmpeg、凭据、模型权重或可选工作流依赖。
 
 ```text
 使用 forge-2d-sprite 制作现代像素风玩家行走图，输出透明图集和 GIF 预览。
+```
+
+```text
+使用 forge-3d-asset 将一个 1.75m 高的 T-Pose 骑士角色在 Blender 中规整到 15,000 面以内，输出四视图审核与 Unity GLB/FBX。
 ```
 
 ```text

@@ -130,6 +130,26 @@ from .audio_review import AudioManifest, AudioReview, AudioSourcePlacement, REQU
 from .music import MusicUsage, MusicVocalPolicy, MusicRequest, MusicProcessingOptions, MusicPromptPackage, MusicRouteDecision, MusicSourceRecord, MusicProcessingResult, MusicLoopEvidence, build_music_prompt_package, generation_fingerprint
 from .music_provider import MusicProvider, MusicProviderCapability, MusicAttemptStatus, MusicGenerationAttempt, MusicPaidConfirmation, MusicProviderReceipt, MusicHttpResponse, MusicDownloadedFile, MusicWorkflowReport, default_music_capabilities
 from .music_review import MusicQualityReport, MusicReview, REQUIRED_MUSIC_CHECKS
+from .mesh import (
+    CharacterPoseSpec,
+    ColliderMode,
+    MeshAttempt,
+    MeshCategory,
+    MeshConfirmation,
+    MeshCostQuote,
+    MeshHostTool,
+    MeshPreflightReport,
+    MeshRequest,
+    MeshReviewRecord,
+    MeshSourcePolicy,
+    MeshSourceType,
+    PoseMode,
+    RawMeshRecord,
+    REQUIRED_CHARACTER_REVIEW_CHECKS,
+    REQUIRED_MESH_REVIEW_CHECKS,
+    TargetEngine,
+    UnityMeshManifest,
+)
 
 __all__ = [
     "ArtifactRecord",
@@ -310,4 +330,22 @@ __all__ = [
     "MusicQualityReport",
     "MusicReview",
     "REQUIRED_MUSIC_CHECKS",
+    "CharacterPoseSpec",
+    "ColliderMode",
+    "MeshAttempt",
+    "MeshCategory",
+    "MeshConfirmation",
+    "MeshCostQuote",
+    "MeshHostTool",
+    "MeshPreflightReport",
+    "MeshRequest",
+    "MeshReviewRecord",
+    "MeshSourcePolicy",
+    "MeshSourceType",
+    "PoseMode",
+    "RawMeshRecord",
+    "REQUIRED_CHARACTER_REVIEW_CHECKS",
+    "REQUIRED_MESH_REVIEW_CHECKS",
+    "TargetEngine",
+    "UnityMeshManifest",
 ]

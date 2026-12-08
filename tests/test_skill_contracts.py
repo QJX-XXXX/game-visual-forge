@@ -145,6 +145,23 @@ SKILLS = {
             "Do not install models or nodes",
         ),
     },
+    "forge-3d-asset": {
+        "description": 'description: "Use when creating, normalizing, validating, or delivering game-ready 3D props, environment pieces, or rig-ready T-pose/A-pose characters from Meshy, Tripo, other 3D generators, or existing GLB/FBX/OBJ meshes through Blender."',
+        "required_body_fragments": (
+            "mesh preflight",
+            "needs_user_action",
+            "Never install",
+            "Never resubmit",
+            "submission_unknown",
+            "consume-mcp-confirmation",
+            "record-mcp-job",
+            "ForgeAsset_",
+            "BSDF_PRINCIPLED",
+            "armpit",
+            "offline handoff",
+            "Unity MCP",
+        ),
+    },
 }
 
 
@@ -170,7 +187,7 @@ class SkillContractTests(unittest.TestCase):
             for path in sorted(skills_root.iterdir())
             if path.is_dir() and (path / "SKILL.md").is_file()
         )
-        self.assertEqual(skill_names, ("forge-2d-map", "forge-2d-sprite", "forge-game-music", "forge-text-audio", "forge-video-to-sprite"))
+        self.assertEqual(skill_names, ("forge-2d-map", "forge-2d-sprite", "forge-3d-asset", "forge-game-music", "forge-text-audio", "forge-video-to-sprite"))
         for skill_name in skill_names:
             with self.subTest(skill=skill_name):
                 self.assert_skill_tree_is_english(skill_name)
