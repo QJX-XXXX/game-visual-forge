@@ -140,6 +140,30 @@ class PythonEnvironmentTests(unittest.TestCase):
                 self.assertEqual(stopped.exception.code, 1)
                 self.assertEqual(json.loads(errors.getvalue())["missing"], ["Python >=3.11"])
 
+    def test_all_skill_launchers_report_helpful_json_when_copied_outside_repo(self):
+        import shutil
+        import subprocess
+        skills = ("forge-2d-sprite", "forge-2d-map", "forge-3d-asset", "forge-video-to-sprite", "forge-text-audio", "forge-game-music")
+        with tempfile.TemporaryDirectory() as directory:
+            for skill in skills:
+                with self.subTest(skill=skill):
+                    detached = Path(directory) / skill / "scripts" / "run.py"
+                    detached.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(ROOT / "skills" / skill / "scripts" / "run.py", detached)
+                    result = subprocess.run(
+                        [sys.executable, "-I", "-S", str(detached), "--help"],
+                        cwd=directory,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    payload = json.loads(result.stderr)
+                    self.assertEqual(payload["status"], "needs_setup")
+                    self.assertEqual(payload["error"]["code"], "dependency_missing")
+                    self.assertIn("install/README.md", payload["error"]["message"])
+
 
 if __name__ == "__main__":
     unittest.main()
