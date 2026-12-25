@@ -30,7 +30,7 @@ Use the six skills independently or combine them into an asset production workfl
 - Provider, cost, and submission confirmation gates for paid or external work.
 - `forge-video-to-sprite` processes existing video locally with FFmpeg/FFprobe, timestamp sampling, rembg/Chroma cleanup, stable alignment, strips, sheets, GIF previews, and motion-quality evidence.
 - Generated video routes support explicit existing, MiniMax Hailuo, Jimeng, or optional ComfyUI MiniMax H3 selection; tools and credentials are configured manually and never switched automatically.
-- `forge-text-audio` uses the official local Stable Audio 3 `small-sfx` model through the isolated `stable-audio-3` runtime. It supports text-to-audio, redraw, inpaint, and continue modes, with WAV-only delivery and a final listening review.
+- `forge-text-audio` prioritizes host-native Sound (such as Codex Sound) first, with an optional Codex CLI bridge or user-supplied WAV ingestion next; local Stable Audio 3 `small-sfx` via the isolated `stable-audio-3` runtime is retained strictly as an explicitly confirmed last-resort fallback (including unsigned local-WAV redraw/inpaint/continue), with WAV-only delivery and a final listening review.
 - `forge-game-music` uses local Comfy Desktop MiniMax Music 3 by default; Stable Audio 3 is a documented cloud fallback and Suno remains gated until its official API schema and game terms are verified.
 - `forge-3d-asset` runs read-only preflight, gates host-MCP 3D generation (Meshy/Tripo via `blender-mcp` or `unityMCP`), normalizes props and rig-ready T/A-pose characters in Blender 3.6+ (live MCP or headless CLI) with 4 orthographic review renders, and offers a zero-dependency offline handoff bundle in bare environments.
 
@@ -102,7 +102,7 @@ Provider setup stays separate from core Skill installation. Core installation
 does not auto-install providers, FFmpeg, credentials, model weights, or
 optional workflow dependencies.
 
-To delegate the optional audio runtime setup to an Agent, copy this request:
+To delegate the optional last-resort local fallback audio runtime setup to an Agent, copy this request:
 
 > Install and configure the official stable-audio-3 runtime for forge-text-audio: ask me to choose the installation directory, keep the isolated Python environment, model weights, and all caches under that directory, require me to accept all licenses personally, never use a hosted API, run the repository's provider configure command without changing user environment variables or PATH, and finish by running and reporting the local offline preflight.
 

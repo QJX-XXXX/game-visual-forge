@@ -54,6 +54,7 @@ from game_visual_forge.cli.video import (
 from game_visual_forge.cli.audio import (
     run_audio_generate,
     run_audio_ingest,
+    run_audio_ingest_candidates,
     run_audio_plan,
     run_audio_process,
     run_audio_provider_configure,
@@ -374,6 +375,13 @@ def build_parser() -> argparse.ArgumentParser:
     audio_route = sfx_commands.add_parser("route")
     audio_route.add_argument("--request", type=Path, required=True)
     audio_route.add_argument("--preflight", type=Path)
+    audio_route.add_argument("--capabilities", type=Path)
+    audio_route.add_argument("--codex-preflight", type=Path)
+    audio_route.add_argument(
+        "--selection",
+        choices=("agent-native", "codex-cli", "existing-file", "stable-audio-local"),
+    )
+    audio_route.add_argument("--allow-fallback", action="store_true")
     audio_route.add_argument("--out", type=Path, required=True)
     audio_route.add_argument("--state", type=Path, required=True)
     audio_route.add_argument("--now", required=True)
@@ -385,6 +393,15 @@ def build_parser() -> argparse.ArgumentParser:
     audio_ingest.add_argument("--state", type=Path, required=True)
     audio_ingest.add_argument("--now", required=True)
     audio_ingest.add_argument("--ffprobe", type=Path)
+    audio_ingest_candidates = sfx_commands.add_parser("ingest-candidates")
+    audio_ingest_candidates.add_argument("--request", type=Path, required=True)
+    audio_ingest_candidates.add_argument("--decision", type=Path, required=True)
+    audio_ingest_candidates.add_argument("--candidate", type=Path, action="append", required=True)
+    audio_ingest_candidates.add_argument("--continuation-state", type=Path, action="append", default=[])
+    audio_ingest_candidates.add_argument("--repo-root", type=Path, required=True)
+    audio_ingest_candidates.add_argument("--out-dir", type=Path, required=True)
+    audio_ingest_candidates.add_argument("--state", type=Path, required=True)
+    audio_ingest_candidates.add_argument("--now", required=True)
     audio_generate = sfx_commands.add_parser("generate")
     audio_generate.add_argument("--request", type=Path, required=True)
     audio_generate.add_argument("--decision", type=Path)
@@ -433,6 +450,7 @@ def build_parser() -> argparse.ArgumentParser:
     audio_provider_commands.add_parser("show-config")
     for command in ("models", "preflight"):
         item = audio_provider_commands.add_parser(command)
+        item.add_argument("--provider", choices=("codex-cli", "stable-audio-local"), default="stable-audio-local")
         item.add_argument("--executable", type=Path)
         item.add_argument("--payload", type=Path)
         item.add_argument("--out", type=Path)
@@ -560,9 +578,30 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "plan":
             payload = run_audio_plan(args.request, args.out_dir, args.now)
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "route":
-            payload = run_audio_route(args.request, args.preflight, args.out, args.state, args.now)
+            payload = run_audio_route(
+                args.request,
+                args.preflight,
+                args.out,
+                args.state,
+                args.now,
+                capabilities_path=args.capabilities,
+                codex_preflight_path=args.codex_preflight,
+                selection=args.selection,
+                allow_fallback=args.allow_fallback,
+            )
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "ingest":
             payload = run_audio_ingest(args.request, args.source, args.repo_root, args.out, args.state, args.now, args.ffprobe)
+        elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "ingest-candidates":
+            payload = run_audio_ingest_candidates(
+                args.request,
+                args.decision,
+                args.candidate,
+                args.repo_root,
+                args.out_dir,
+                args.state,
+                args.now,
+                continuation_states=args.continuation_state,
+            )
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "generate":
             payload = run_audio_generate(args.request, args.decision, args.source, args.executable, args.repo_root, args.out_dir, args.state, args.now)
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "process":
@@ -572,9 +611,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "validate":
             payload = run_audio_validate(args.request, args.generation, args.processing, args.review, args.quality_report, args.repo_root, args.final_dir, args.now)
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "provider" and args.audio_provider_command == "models":
-            payload = run_audio_provider_models_command(args.executable, args.payload, args.out)
+            payload = run_audio_provider_models_command(args.executable, args.payload, args.out, provider=args.provider)
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "provider" and args.audio_provider_command == "preflight":
-            payload = run_audio_provider_preflight_command(args.executable, args.payload, args.out)
+            payload = run_audio_provider_preflight_command(args.executable, args.payload, args.out, provider=args.provider)
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "provider" and args.audio_provider_command == "configure":
             payload = run_audio_provider_configure(args.root, args.python_executable, args.replace)
         elif args.command == "audio" and args.audio_command == "sfx" and args.audio_sfx_command == "provider" and args.audio_provider_command == "show-config":

@@ -37,6 +37,58 @@ class AudioGenerationMode(StrEnum):
     CONTINUE = "continue"
 
 
+class AudioProviderKind(StrEnum):
+    AGENT_NATIVE = "agent-native"
+    CODEX_CLI = "codex-cli"
+    EXISTING_FILE = "existing-file"
+    STABLE_AUDIO_LOCAL = "stable-audio-local"
+
+
+LAST_RESORT_FALLBACK_WARNING = (
+    "Local Stable Audio 3 small-sfx produces noticeably lower SFX fidelity and is strictly a "
+    "last-resort fallback when native Sound, Codex CLI, or user-supplied audio cannot fulfill the request."
+)
+
+
+@dataclass(frozen=True)
+class AgentAudioCapabilities:
+    supported: bool
+    operations: tuple[str, ...]
+    provider_name: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.supported, bool):
+            raise TypeError("supported must be a boolean")
+        if not isinstance(self.operations, tuple) or not all(isinstance(item, str) for item in self.operations):
+            raise TypeError("operations must be a tuple of strings")
+        if self.provider_name is not None and (not isinstance(self.provider_name, str) or not self.provider_name.strip()):
+            raise ValueError("provider_name must be a non-empty string when provided")
+
+    def supports(self, operation: str) -> bool:
+        if not isinstance(operation, str) or not operation.strip():
+            raise ValueError("operation must be a non-empty string")
+        return self.supported and operation in self.operations
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "supported": self.supported,
+            "operations": list(self.operations),
+        }
+        if self.provider_name is not None:
+            payload["provider_name"] = self.provider_name
+        return payload
+
+    @classmethod
+    def from_dict(cls, value: dict[str, Any]) -> "AgentAudioCapabilities":
+        if not isinstance(value, dict):
+            raise TypeError("AgentAudioCapabilities payload must be an object")
+        return cls(
+            supported=bool(value.get("supported", False)),
+            operations=tuple(str(item) for item in value.get("operations", ())),
+            provider_name=value.get("provider_name"),
+        )
+
+
 class AudioUsageProfile(StrEnum):
     UI = "ui"
     ONE_SHOT = "one-shot"
@@ -74,6 +126,7 @@ class AudioRequest:
     loop: bool
     candidate_count: int
     source_path: str | None = None
+    continuation_state_path: str | None = None
     redraw_strength: float | None = None
     edit_start_seconds: float | None = None
     edit_end_seconds: float | None = None
@@ -115,6 +168,14 @@ class AudioRequest:
             raise ValueError("candidate_count must be between 1 and 8")
         if self.source_path is not None:
             object.__setattr__(self, "source_path", _optional_path(self.source_path, "source_path"))
+        if self.continuation_state_path is not None:
+            object.__setattr__(
+                self,
+                "continuation_state_path",
+                _optional_path(self.continuation_state_path, "continuation_state_path"),
+            )
+            if self.mode is not AudioGenerationMode.CONTINUE:
+                raise ValueError("continuation_state_path is only valid for continue")
         if self.mode is AudioGenerationMode.TEXT_TO_AUDIO and self.source_path is not None:
             raise ValueError("text-to-audio must not provide source_path")
         if self.mode is not AudioGenerationMode.TEXT_TO_AUDIO and self.source_path is None:
@@ -164,7 +225,7 @@ class AudioRequest:
         object.__setattr__(self, "max_distance", maximum)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "schema_version": self.schema_version,
             "asset_id": self.asset_id,
             "mode": self.mode.value,
@@ -192,6 +253,9 @@ class AudioRequest:
             "min_distance": self.min_distance,
             "max_distance": self.max_distance,
         }
+        if self.continuation_state_path is not None:
+            payload["continuation_state_path"] = self.continuation_state_path
+        return payload
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "AudioRequest":
@@ -213,6 +277,7 @@ class AudioRequest:
             loop=value.get("loop", False),
             candidate_count=count,
             source_path=value.get("source_path"),
+            continuation_state_path=value.get("continuation_state_path"),
             redraw_strength=value.get("redraw_strength"),
             edit_start_seconds=value.get("edit_start_seconds"),
             edit_end_seconds=value.get("edit_end_seconds"),
@@ -248,6 +313,36 @@ class AudioRouteDecision:
     requires_user_action: bool
     requires_paid_confirmation: bool
     reason: str
+    fallback_only: bool = False
+    recommended_action: str | None = None
+    quality_warning: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "request_fingerprint": self.request_fingerprint,
+            "selected_provider": self.selected_provider,
+            "requires_user_action": self.requires_user_action,
+            "requires_paid_confirmation": self.requires_paid_confirmation,
+            "reason": self.reason,
+            "fallback_only": self.fallback_only,
+            "recommended_action": self.recommended_action,
+            "quality_warning": self.quality_warning,
+        }
+
+    @classmethod
+    def from_dict(cls, value: dict[str, Any]) -> "AudioRouteDecision":
+        return cls(
+            schema_version=int(value["schema_version"]),
+            request_fingerprint=str(value["request_fingerprint"]),
+            selected_provider=str(value["selected_provider"]),
+            requires_user_action=bool(value["requires_user_action"]),
+            requires_paid_confirmation=bool(value["requires_paid_confirmation"]),
+            reason=str(value["reason"]),
+            fallback_only=bool(value.get("fallback_only", False)),
+            recommended_action=value.get("recommended_action"),
+            quality_warning=value.get("quality_warning"),
+        )
 
 
 @dataclass(frozen=True)
@@ -399,10 +494,254 @@ def assess_audio_intake(raw: dict[str, Any], confirmed_sha256: str | None = None
     return AudioIntakeAssessment(status=status, request=request, confirmation_summary=summary, confirmation_sha256=digest)
 
 
-def route_audio(request: AudioRequest, preflight: Any | None) -> AudioRouteDecision:
+def _required_native_operation(request: AudioRequest) -> str:
+    if request.mode is AudioGenerationMode.TEXT_TO_AUDIO:
+        return "text-to-audio"
+    if request.mode is AudioGenerationMode.CONTINUE and request.continuation_state_path:
+        return "continue-signed-state"
+    return request.mode.value
+
+
+def _native_supports_request(native: AgentAudioCapabilities | None, request: AudioRequest) -> bool:
+    if native is None or not native.supported:
+        return False
+    operation = _required_native_operation(request)
+    if operation == "continue-signed-state":
+        return native.supports("continue-signed-state") or native.supports("continue")
+    return native.supports(operation)
+
+
+def _is_unsigned_local_wav_edit(request: AudioRequest) -> bool:
+    if request.mode in {AudioGenerationMode.REDRAW, AudioGenerationMode.INPAINT}:
+        return True
+    return request.mode is AudioGenerationMode.CONTINUE and request.continuation_state_path is None
+
+
+def _preflight_provider(preflight: Any | None) -> str | None:
+    if preflight is None:
+        return None
+    provider = getattr(preflight, "provider", None)
+    return str(provider) if isinstance(provider, str) and provider else None
+
+
+def _codex_preflight_ready(preflight: Any | None) -> bool:
+    if preflight is None:
+        return False
+    provider = _preflight_provider(preflight)
+    if provider not in {None, AudioProviderKind.CODEX_CLI.value}:
+        return False
+    return bool(getattr(preflight, "available", False))
+
+
+def route_audio(
+    request: AudioRequest,
+    preflight: Any | None = None,
+    *,
+    native_capabilities: AgentAudioCapabilities | None = None,
+    selected_provider: str | AudioProviderKind | None = None,
+    allow_fallback: bool = False,
+    codex_preflight: Any | None = None,
+) -> AudioRouteDecision:
     digest = fingerprint_request(request.to_dict())
-    if preflight is None or not getattr(preflight, "available", False):
-        return AudioRouteDecision(1, digest, "stable-audio-local", True, False, "provider-preflight-required")
-    if not getattr(preflight, "model_local", False):
-        return AudioRouteDecision(1, digest, "stable-audio-local", True, False, "local-model-required")
-    return AudioRouteDecision(1, digest, "stable-audio-local", False, False, "local-small-sfx-ready")
+    selection = (
+        selected_provider
+        if isinstance(selected_provider, AudioProviderKind)
+        else (AudioProviderKind(selected_provider) if selected_provider is not None else None)
+    )
+    resolved_codex = codex_preflight
+    if resolved_codex is None and _preflight_provider(preflight) == AudioProviderKind.CODEX_CLI.value:
+        resolved_codex = preflight
+    resolved_stable = preflight if _preflight_provider(preflight) in {None, AudioProviderKind.STABLE_AUDIO_LOCAL.value} else None
+
+    if selection is AudioProviderKind.EXISTING_FILE:
+        return AudioRouteDecision(
+            1,
+            digest,
+            AudioProviderKind.EXISTING_FILE.value,
+            False,
+            False,
+            "user-selected-existing-file",
+        )
+
+    if selection is AudioProviderKind.AGENT_NATIVE:
+        if _native_supports_request(native_capabilities, request):
+            return AudioRouteDecision(
+                1,
+                digest,
+                AudioProviderKind.AGENT_NATIVE.value,
+                False,
+                False,
+                "agent-native-audio-ready",
+            )
+        if _is_unsigned_local_wav_edit(request) and native_capabilities is not None and native_capabilities.supports("text-to-audio"):
+            return AudioRouteDecision(
+                1,
+                digest,
+                AudioProviderKind.AGENT_NATIVE.value,
+                True,
+                False,
+                "native-edit-unsupported-recommend-regenerate",
+                fallback_only=False,
+                recommended_action="regenerate-with-sound",
+                quality_warning=(
+                    "Native Sound does not edit external or unsigned local WAV files. "
+                    "Prefer regenerating a fresh take with Sound (or extending from a matching Sound .dat state). "
+                    + LAST_RESORT_FALLBACK_WARNING
+                ),
+            )
+        return AudioRouteDecision(
+            1,
+            digest,
+            AudioProviderKind.AGENT_NATIVE.value,
+            True,
+            False,
+            "agent-native-audio-unavailable",
+            recommended_action="use-codex-cli-or-existing-wav",
+        )
+
+    if selection is AudioProviderKind.CODEX_CLI:
+        if _is_unsigned_local_wav_edit(request):
+            return AudioRouteDecision(
+                1,
+                digest,
+                AudioProviderKind.CODEX_CLI.value,
+                True,
+                False,
+                "codex-edit-unsupported-recommend-regenerate",
+                recommended_action="regenerate-with-sound",
+                quality_warning=(
+                    "Codex Sound does not edit external or unsigned local WAV files. "
+                    "Prefer regenerating a fresh take via Codex Sound (or extending from a matching Sound .dat state). "
+                    + LAST_RESORT_FALLBACK_WARNING
+                ),
+            )
+        if _codex_preflight_ready(resolved_codex):
+            return AudioRouteDecision(
+                1,
+                digest,
+                AudioProviderKind.CODEX_CLI.value,
+                False,
+                False,
+                "codex-cli-sound-ready",
+            )
+        return AudioRouteDecision(
+            1,
+            digest,
+            AudioProviderKind.CODEX_CLI.value,
+            True,
+            False,
+            "codex-cli-preflight-required",
+            recommended_action="configure-codex-cli-or-run-in-codex",
+        )
+
+    if selection is AudioProviderKind.STABLE_AUDIO_LOCAL:
+        if not allow_fallback:
+            return AudioRouteDecision(
+                1,
+                digest,
+                AudioProviderKind.STABLE_AUDIO_LOCAL.value,
+                True,
+                False,
+                "last-resort-fallback-confirmation-required",
+                fallback_only=True,
+                recommended_action="confirm-last-resort-fallback",
+                quality_warning=LAST_RESORT_FALLBACK_WARNING,
+            )
+        if resolved_stable is None or not getattr(resolved_stable, "available", False):
+            return AudioRouteDecision(
+                1,
+                digest,
+                AudioProviderKind.STABLE_AUDIO_LOCAL.value,
+                True,
+                False,
+                "provider-preflight-required",
+                fallback_only=True,
+                recommended_action="configure-stable-audio-fallback",
+                quality_warning=LAST_RESORT_FALLBACK_WARNING,
+            )
+        if not getattr(resolved_stable, "model_local", False):
+            return AudioRouteDecision(
+                1,
+                digest,
+                AudioProviderKind.STABLE_AUDIO_LOCAL.value,
+                True,
+                False,
+                "local-model-required",
+                fallback_only=True,
+                recommended_action="download-stable-audio-fallback-model",
+                quality_warning=LAST_RESORT_FALLBACK_WARNING,
+            )
+        return AudioRouteDecision(
+            1,
+            digest,
+            AudioProviderKind.STABLE_AUDIO_LOCAL.value,
+            False,
+            False,
+            "last-resort-local-small-sfx-ready",
+            fallback_only=True,
+            quality_warning=LAST_RESORT_FALLBACK_WARNING,
+        )
+
+    # Automatic primary routing: native Sound first, then Codex CLI bridge; never auto-select Small-SFX.
+    if _native_supports_request(native_capabilities, request):
+        return AudioRouteDecision(
+            1,
+            digest,
+            AudioProviderKind.AGENT_NATIVE.value,
+            False,
+            False,
+            "agent-native-audio-ready",
+        )
+
+    if _is_unsigned_local_wav_edit(request):
+        recommended_provider = (
+            AudioProviderKind.AGENT_NATIVE.value
+            if (native_capabilities is not None and native_capabilities.supports("text-to-audio"))
+            else (
+                AudioProviderKind.CODEX_CLI.value
+                if _codex_preflight_ready(resolved_codex)
+                else AudioProviderKind.AGENT_NATIVE.value
+            )
+        )
+        return AudioRouteDecision(
+            1,
+            digest,
+            recommended_provider,
+            True,
+            False,
+            "local-wav-edit-recommend-regenerate-before-fallback",
+            fallback_only=False,
+            recommended_action="regenerate-with-sound",
+            quality_warning=(
+                "Codex Sound does not support redraw, inpaint, or unsigned-WAV continuation on arbitrary local WAVs. "
+                "Prefer regenerating fresh takes with Sound (or extending from a matching Sound .dat state). "
+                "Only pass --selection stable-audio-local --allow-fallback if no primary path works and you accept lower quality."
+            ),
+        )
+
+    if _codex_preflight_ready(resolved_codex):
+        return AudioRouteDecision(
+            1,
+            digest,
+            AudioProviderKind.CODEX_CLI.value,
+            False,
+            False,
+            "codex-cli-sound-ready",
+        )
+
+    return AudioRouteDecision(
+        1,
+        digest,
+        AudioProviderKind.AGENT_NATIVE.value,
+        True,
+        False,
+        "primary-audio-provider-unavailable",
+        fallback_only=False,
+        recommended_action="use-codex-sound-or-codex-cli-or-existing-wav",
+        quality_warning=(
+            "No primary audio provider (host native Sound or Codex CLI bridge) is available. "
+            "Run in Codex with Sound enabled, preflight Codex CLI (--provider codex-cli), supply an existing WAV "
+            "(--selection existing-file), or explicitly opt into the lower-quality local fallback "
+            "(--selection stable-audio-local --allow-fallback)."
+        ),
+    )

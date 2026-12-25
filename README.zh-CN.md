@@ -30,7 +30,7 @@
 - 对付费或外部操作提供 Provider、费用和提交确认门槛。
 - `forge-video-to-sprite` 使用 FFmpeg/FFprobe、本地时间戳抽帧、rembg/Chroma 清理、稳定对齐、图集、GIF 预览和运动质量证据处理现有视频。
 - 视频生成支持明确选择现有、海螺/MiniMax、即梦或可选 ComfyUI MiniMax H3 路线；工具和凭据由用户手动配置，不会自动切换。
-- `forge-text-audio` 使用隔离的官方 Stable Audio 3 `small-sfx` 本地运行时，支持 text-to-audio、redraw、inpaint 和 continue，只交付 WAV，并要求最终试听审核。
+- `forge-text-audio` 优先使用宿主原生音效能力（如 Codex Sound），非 Codex 宿主可选本地 Codex CLI 桥接或导入已有 WAV；本地隔离的官方 Stable Audio 3 `small-sfx` 运行时仅保留为需用户显式确认的最后兜底方案（含对未签名本地 WAV 的 redraw/inpaint/continue），统一交付审核后的 WAV 并要求最终试听审核。
 - `forge-game-music` 默认使用 Comfy Desktop MiniMax Music 3；Stable Audio 3 是有官方资料的云端备用，Suno 在官方 API 字段和游戏商用条款核验前保持门禁。
 - `forge-3d-asset` 先做只读环境预检，通过宿主 MCP（`blender-mcp` / `unityMCP` 接入 Meshy/Tripo）受控生成或接入现有模型，并在 Blender 3.6+（实时 MCP 或无头 CLI）中完成缩放、底部原点归零、保 UV 减面、角色 T/A-Pose 几何防粘连检查与四视图渲染；裸环境提供零依赖离线交付包。
 
@@ -99,7 +99,7 @@ Soldier 的待机、行走和攻击动作沿用预制体的锚点和动画引用
 Provider 配置与核心 Skill 安装分开处理。核心安装不会自动安装 Provider、
 FFmpeg、凭据、模型权重或可选工作流依赖。
 
-需要 Agent 安装音效运行时时，复制下面这句话：
+仅当需要启用本地兜底音效运行时（Stable Audio 3 Small-SFX）并由 Agent 协助安装时，复制下面这句话：
 
 > 请为 forge-text-audio 安装并配置官方 stable-audio-3：先询问我安装目录，将独立 Python 环境、模型和全部缓存放入该目录；许可证必须由我本人确认，禁止调用托管 API；安装完成后在 game-visual-forge 仓库中运行 provider configure 命令创建本地配置，不修改用户环境变量或 PATH，最后运行离线预检并报告结果。
 

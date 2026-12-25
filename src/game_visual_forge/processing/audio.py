@@ -65,6 +65,27 @@ def _limit_pcm16_peak(path: Path, target_dbfs: float = -1.0) -> bool:
     normalized = [tuple(round(value * gain) for value in frame) for frame in frames]
     _write_pcm(path, channels, rate, normalized)
     return True
+def _conform_pcm16_duration(path: Path, target_seconds: float, *, max_delta_seconds: float = 0.25) -> bool:
+    channels, rate, frames = _read_pcm(path)
+    target_frames = round(target_seconds * rate)
+    delta = len(frames) - target_frames
+    if abs(delta) <= 1 or abs(delta) > round(max_delta_seconds * rate):
+        return False
+    if delta > 0:
+        trimmed = list(frames[:target_frames])
+        fade_frames = min(round(0.005 * rate), len(trimmed))
+        if fade_frames > 0:
+            for offset in range(fade_frames):
+                idx = len(trimmed) - fade_frames + offset
+                gain = (fade_frames - 1 - offset) / max(1, fade_frames)
+                trimmed[idx] = tuple(round(sample * gain) for sample in trimmed[idx])
+        _write_pcm(path, channels, rate, trimmed)
+        return True
+    padded = list(frames) + [(0,) * channels] * (-delta)
+    _write_pcm(path, channels, rate, padded)
+    return True
+
+
 def _frame_at(frames: list[tuple[int, ...]], index: int, channels: int) -> tuple[int, ...]:
     if not frames:
         return (0,) * channels
@@ -103,18 +124,38 @@ def _splice_protected(source_path: Path, generated_path: Path, output_path: Path
         return
     if request.mode is AudioGenerationMode.CONTINUE:
         target_frames = round(request.duration_seconds * 44100)
+        extension_frames = max(0, target_frames - len(source_frames))
         join_start = max(0, len(source_frames) - guard)
+        is_extension_clip = (
+            request.continuation_state_path is not None
+            and extension_frames > 0
+            and abs(len(generated_frames) - extension_frames) <= round(0.25 * 44100)
+        )
         output = []
-        for index in range(target_frames):
-            if index < join_start:
-                output.append(source_frames[index])
-            elif index < len(source_frames):
-                ratio = (index - join_start) / max(1, guard)
-                left = source_frames[index]
-                right = _frame_at(generated_frames, index, channels)
-                output.append(tuple(round(a * (1 - ratio) + b * ratio) for a, b in zip(left, right)))
-            else:
-                output.append(_frame_at(generated_frames, index, channels))
+        if is_extension_clip:
+            for index in range(target_frames):
+                if index < len(source_frames):
+                    output.append(source_frames[index])
+                else:
+                    ext_index = index - len(source_frames)
+                    if ext_index < guard and len(source_frames) > 0:
+                        ratio = ext_index / max(1, guard)
+                        left = source_frames[max(0, len(source_frames) - 1)]
+                        right = _frame_at(generated_frames, ext_index, channels)
+                        output.append(tuple(round(a * (1 - ratio) + b * ratio) for a, b in zip(left, right)))
+                    else:
+                        output.append(_frame_at(generated_frames, ext_index, channels))
+        else:
+            for index in range(target_frames):
+                if index < join_start:
+                    output.append(source_frames[index])
+                elif index < len(source_frames):
+                    ratio = (index - join_start) / max(1, guard)
+                    left = source_frames[index]
+                    right = _frame_at(generated_frames, index, channels)
+                    output.append(tuple(round(a * (1 - ratio) + b * ratio) for a, b in zip(left, right)))
+                else:
+                    output.append(_frame_at(generated_frames, index, channels))
         _write_pcm(output_path, channels, source_rate, output)
 
 
@@ -144,8 +185,10 @@ def process_audio_candidates(
             protected = staging / f"{candidate.candidate_id}-protected.wav"
             _splice_protected(root / source.path, processed, protected, request, source)
             processed = protected
-        metrics = read_pcm16_metrics(processed)
         target = request.duration_seconds if request.mode is not AudioGenerationMode.INPAINT else (source.duration_seconds if source else request.duration_seconds)
+        if request.mode in {AudioGenerationMode.TEXT_TO_AUDIO, AudioGenerationMode.REDRAW}:
+            _conform_pcm16_duration(processed, target)
+        metrics = read_pcm16_metrics(processed)
         if abs(metrics.duration_seconds - target) > 1 / 44100:
             raise ValueError(f"candidate duration is not exact: {metrics.duration_seconds} != {target}")
         waveform = staging / f"{candidate.candidate_id}-waveform.png"

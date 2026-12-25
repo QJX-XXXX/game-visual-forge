@@ -48,6 +48,9 @@ class AudioAttemptStatus(StrEnum):
     GENERATION_UNKNOWN = "generation_unknown"
 
 
+_ALLOWED_PROVIDERS = frozenset({"agent-native", "codex-cli", "stable-audio-local"})
+
+
 @dataclass(frozen=True)
 class AudioProviderPreflight:
     schema_version: int
@@ -66,19 +69,28 @@ class AudioProviderPreflight:
     model_cache: str | None = None
     cuda_available: bool | None = None
     device_name: str | None = None
+    codex_executable: str | None = None
+    codex_version: str | None = None
+    audiogen_plugin_cached: bool | None = None
+    supported_modes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.schema_version != 1:
             raise ValueError("schema_version must be 1")
-        if self.provider != "stable-audio-local":
-            raise ValueError("provider must be stable-audio-local")
-        if self.model_id != "small-sfx":
-            raise ValueError("model_id must be small-sfx")
-        if self.model_repository != "stabilityai/stable-audio-3-small-sfx":
-            raise ValueError("model_repository must be stabilityai/stable-audio-3-small-sfx")
+        if self.provider not in _ALLOWED_PROVIDERS:
+            raise ValueError(f"provider must be one of {sorted(_ALLOWED_PROVIDERS)}")
+        if not isinstance(self.model_id, str) or not self.model_id.strip():
+            raise ValueError("model_id must not be empty")
+        if self.provider == "stable-audio-local":
+            if self.model_id != "small-sfx":
+                raise ValueError("model_id must be small-sfx")
+            if self.model_repository != "stabilityai/stable-audio-3-small-sfx":
+                raise ValueError("model_repository must be stabilityai/stable-audio-3-small-sfx")
 
     def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
+        payload = self.__dict__.copy()
+        payload["supported_modes"] = list(self.supported_modes)
+        return payload
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "AudioProviderPreflight":
@@ -91,7 +103,7 @@ class AudioProviderPreflight:
             package_version=value.get("package_version"),
             model_id=str(value["model_id"]),
             model_repository=str(value.get("model_repository", "")),
-            model_local=bool(value["model_local"]),
+            model_local=bool(value.get("model_local", False)),
             ffmpeg_available=bool(value["ffmpeg_available"]),
             ffprobe_available=bool(value["ffprobe_available"]),
             reason=value.get("reason"),
@@ -99,6 +111,10 @@ class AudioProviderPreflight:
             model_cache=value.get("model_cache"),
             cuda_available=None if value.get("cuda_available") is None else bool(value["cuda_available"]),
             device_name=value.get("device_name"),
+            codex_executable=value.get("codex_executable"),
+            codex_version=value.get("codex_version"),
+            audiogen_plugin_cached=None if value.get("audiogen_plugin_cached") is None else bool(value["audiogen_plugin_cached"]),
+            supported_modes=tuple(str(item) for item in value.get("supported_modes", ())),
         )
 
 
@@ -117,6 +133,7 @@ class AudioGenerationAttempt:
     output_path: str | None = None
     output_sha256: str | None = None
     error_code: str | None = None
+    provider: str = "stable-audio-local"
 
     def __post_init__(self) -> None:
         if self.schema_version != 1:
@@ -124,7 +141,11 @@ class AudioGenerationAttempt:
         if not self.attempt_id.strip():
             raise ValueError("attempt_id must not be empty")
         _digest(self.request_fingerprint, "request_fingerprint")
-        if self.model_id != "small-sfx":
+        if not isinstance(self.model_id, str) or not self.model_id.strip():
+            raise ValueError("model_id must not be empty")
+        if not isinstance(self.provider, str) or not self.provider.strip():
+            raise ValueError("provider must not be empty")
+        if self.provider == "stable-audio-local" and self.model_id != "small-sfx":
             raise ValueError("model_id must be small-sfx")
         if not isinstance(self.seed, int) or isinstance(self.seed, bool) or not -(2**31) <= self.seed <= 2**31 - 1:
             raise ValueError("seed must be a signed 32-bit integer")
@@ -145,7 +166,7 @@ class AudioGenerationAttempt:
             raise ValueError(f"attempt status {self.status.value} is not prepared")
 
     def replace(self, **changes: Any) -> "AudioGenerationAttempt":
-        immutable = {"attempt_id", "request_fingerprint", "model_id", "mode", "seed"}
+        immutable = {"attempt_id", "request_fingerprint", "model_id", "mode", "seed", "provider"}
         if immutable.intersection(changes):
             raise ValueError("audio attempt binding cannot change after preparation")
         return replace(self, **changes)
@@ -155,6 +176,7 @@ class AudioGenerationAttempt:
             "schema_version": self.schema_version,
             "attempt_id": self.attempt_id,
             "request_fingerprint": self.request_fingerprint,
+            "provider": self.provider,
             "model_id": self.model_id,
             "mode": self.mode.value,
             "seed": self.seed,
@@ -166,6 +188,7 @@ class AudioGenerationAttempt:
             "output_sha256": self.output_sha256,
             "error_code": self.error_code,
         }
+
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "AudioGenerationAttempt":
         return cls(
@@ -182,6 +205,7 @@ class AudioGenerationAttempt:
             output_path=value.get("output_path"),
             output_sha256=value.get("output_sha256"),
             error_code=value.get("error_code"),
+            provider=str(value.get("provider", "stable-audio-local")),
         )
 
 
@@ -193,19 +217,48 @@ class AudioCandidateRecord:
     seed: int
     raw_path: str
     raw_sha256: str
+    continuation_state_path: str | None = None
+    provider: str | None = None
 
     def __post_init__(self) -> None:
         if self.schema_version != 1:
             raise ValueError("schema_version must be 1")
         object.__setattr__(self, "raw_path", normalize_repo_relative_path(self.raw_path, field_name="raw_path"))
         _digest(self.raw_sha256, "raw_sha256")
+        if self.continuation_state_path is not None:
+            object.__setattr__(
+                self,
+                "continuation_state_path",
+                normalize_repo_relative_path(self.continuation_state_path, field_name="continuation_state_path"),
+            )
 
     def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
+        payload: dict[str, Any] = {
+            "schema_version": self.schema_version,
+            "candidate_id": self.candidate_id,
+            "attempt_id": self.attempt_id,
+            "seed": self.seed,
+            "raw_path": self.raw_path,
+            "raw_sha256": self.raw_sha256,
+        }
+        if self.continuation_state_path is not None:
+            payload["continuation_state_path"] = self.continuation_state_path
+        if self.provider is not None:
+            payload["provider"] = self.provider
+        return payload
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "AudioCandidateRecord":
-        return cls(1, str(value["candidate_id"]), str(value["attempt_id"]), int(value["seed"]), str(value["raw_path"]), str(value["raw_sha256"]))
+        return cls(
+            1,
+            str(value["candidate_id"]),
+            str(value["attempt_id"]),
+            int(value["seed"]),
+            str(value["raw_path"]),
+            str(value["raw_sha256"]),
+            value.get("continuation_state_path"),
+            value.get("provider"),
+        )
 
 
 @dataclass(frozen=True)
@@ -215,6 +268,7 @@ class AudioGenerationResult:
     mode: AudioGenerationMode
     candidates: tuple[AudioCandidateRecord, ...]
     attempt_paths: tuple[str, ...]
+    provider: str | None = None
 
     def __post_init__(self) -> None:
         if self.schema_version != 1:
@@ -222,14 +276,24 @@ class AudioGenerationResult:
         _digest(self.request_fingerprint, "request_fingerprint")
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema_version": 1,
             "request_fingerprint": self.request_fingerprint,
             "mode": self.mode.value,
-            "candidates": [item.__dict__ for item in self.candidates],
+            "candidates": [item.to_dict() for item in self.candidates],
             "attempt_paths": list(self.attempt_paths),
         }
+        if self.provider is not None:
+            payload["provider"] = self.provider
+        return payload
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "AudioGenerationResult":
-        return cls(1, str(value["request_fingerprint"]), AudioGenerationMode(value["mode"]), tuple(AudioCandidateRecord.from_dict(item) for item in value.get("candidates", [])), tuple(str(item) for item in value.get("attempt_paths", [])))
+        return cls(
+            1,
+            str(value["request_fingerprint"]),
+            AudioGenerationMode(value["mode"]),
+            tuple(AudioCandidateRecord.from_dict(item) for item in value.get("candidates", [])),
+            tuple(str(item) for item in value.get("attempt_paths", [])),
+            value.get("provider"),
+        )

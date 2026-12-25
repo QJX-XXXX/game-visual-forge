@@ -106,9 +106,16 @@ SKILLS = {
         ),
     },
     "forge-text-audio": {
-        "description": 'description: "Generate, redraw, inpaint, continue, validate, and deliver explicitly requested game sound effects and ambience with a locally installed Stable Audio 3 Small-SFX model and Unity AudioClip integration. Use only when the user explicitly asks for non-speech game audio; do not trigger for visual-only work, dialogue, voice-over, songs, or complete musical scores."',
+        "description": 'description: "Generate, validate, and deliver explicitly requested game sound effects and ambience using host-native Sound (such as Codex Sound) first, optional Codex CLI bridge or user-supplied WAVs next, and local Stable Audio 3 Small-SFX strictly as a last-resort fallback, with Unity AudioClip integration. Use only when the user explicitly asks for non-speech game audio; do not trigger for visual-only work, dialogue, voice-over, songs, or complete musical scores."',
         "required_body_fragments": (
             "explicitly requests a game sound effect",
+            "agent-native",
+            "Codex Sound",
+            "connector_openai_audiogen",
+            "codex-cli",
+            "ingest-candidates",
+            "last-resort fallback",
+            "--allow-fallback",
             "small-sfx",
             "text-to-audio",
             "redraw",

@@ -1,7 +1,9 @@
-# Stable Audio 3 本地运行时
+# Stable Audio 3 本地运行时（最后兜底方案）
 
-这是 `forge-text-audio` 的可选安装。它会把官方
-`Stability-AI/stable-audio-3` 源码、独立 Python 环境、模型缓存和临时文件
+这是 `forge-text-audio` 的可选**最后兜底**本地运行时。日常生成音效请优先使用
+宿主原生 Sound（如 Codex Sound）或 Codex CLI 桥接；本地 `small-sfx` 音质明显偏弱，
+默认不会被自动选用，仅在无其他主力方式且显式确认 `--selection stable-audio-local --allow-fallback` 时启用。
+它会把官方 `Stability-AI/stable-audio-3` 源码、独立 Python 环境、模型缓存和临时文件
 放在你选择的同一个目录下。不调用托管音频 API，不修改用户变量或 `PATH`，
 也不会代替你接受许可证。
 

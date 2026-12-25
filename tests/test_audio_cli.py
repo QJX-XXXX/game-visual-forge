@@ -20,7 +20,7 @@ class AudioCliTests(unittest.TestCase):
     def test_audio_launcher_exposes_complete_command_surface(self) -> None:
         result = subprocess.run([sys.executable, str(LAUNCHER), "audio", "sfx", "--help"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
-        for command in ("plan", "route", "ingest", "generate", "process", "record-review", "validate"):
+        for command in ("plan", "route", "ingest", "ingest-candidates", "generate", "process", "record-review", "validate"):
             self.assertIn(command, result.stdout)
 
     def test_provider_help_is_reachable(self) -> None:
@@ -53,6 +53,23 @@ class AudioCliTests(unittest.TestCase):
         self.assertIsNone(args.executable)
         self.assertIsNone(args.payload)
         self.assertIsNone(args.out)
+        self.assertEqual(args.provider, "stable-audio-local")
+
+        codex_args = parser.parse_args(["audio", "sfx", "provider", "preflight", "--provider", "codex-cli"])
+        self.assertEqual(codex_args.provider, "codex-cli")
+
+        route_args = parser.parse_args([
+            "audio", "sfx", "route",
+            "--request", "r.json",
+            "--capabilities", "caps.json",
+            "--selection", "stable-audio-local",
+            "--allow-fallback",
+            "--out", "d.json",
+            "--state", "s.json",
+            "--now", "2026-12-25T00:00:00Z",
+        ])
+        self.assertTrue(route_args.allow_fallback)
+        self.assertEqual(route_args.selection, "stable-audio-local")
 
 
 if __name__ == "__main__":

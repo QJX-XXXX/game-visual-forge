@@ -1,7 +1,10 @@
-# Stable Audio 3 local runtime
+# Stable Audio 3 local runtime (last-resort fallback)
 
-This is an optional setup for `forge-text-audio`. It installs the official
-`Stability-AI/stable-audio-3` source, its isolated Python environment, model
+This is an optional **last-resort local fallback** setup for `forge-text-audio`.
+Prefer host-native Sound (such as Codex Sound) or the Codex CLI bridge for
+primary SFX generation because local `small-sfx` has noticeably lower fidelity
+and is never auto-selected unless you explicitly pass `--selection stable-audio-local --allow-fallback`.
+It installs the official `Stability-AI/stable-audio-3` source, its isolated Python environment, model
 cache, and temporary files below one directory chosen by you. It does not use
 a hosted audio API, change user variables or `PATH`, or accept a license for you.
 

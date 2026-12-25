@@ -160,6 +160,54 @@ class AudioProcessingTests(unittest.TestCase):
 
             self.assertEqual((root / result.artifacts[0].wav_path).read_bytes(), raw.read_bytes())
 
+    def test_process_conforms_small_provider_duration_rounding_for_text_to_audio(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request = AudioRequest.from_dict(
+                valid_audio_request(
+                    duration_seconds=1.0,
+                    spatial_mode="2d",
+                    unity_import_requested=False,
+                )
+            )
+            raw = root / request.output_dir / "raw" / "candidate-01.wav"
+            # 1.02s simulates minor provider rounding / resampler tail from Codex Sound.
+            write_pcm_samples(raw, [1000, -1000] * round(1.02 * 44100), channels=2)
+            generation = AudioGenerationResult(
+                1,
+                fingerprint_request(request.to_dict()),
+                request.mode,
+                (AudioCandidateRecord(1, "candidate-01", "candidate-01", 1, "raw/candidate-01.wav", "a" * 64),),
+                (),
+                provider="agent-native",
+            )
+            result = process_audio_candidates(root, request, generation, None, FAKE_FFMPEG, FAKE_FFMPEG)
+            metrics = read_pcm16_metrics(root / result.artifacts[0].wav_path)
+            self.assertEqual(metrics.frame_count, 44100)
+
+    def test_process_rejects_large_duration_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request = AudioRequest.from_dict(
+                valid_audio_request(
+                    duration_seconds=2.0,
+                    spatial_mode="2d",
+                    unity_import_requested=False,
+                )
+            )
+            raw = root / request.output_dir / "raw" / "candidate-01.wav"
+            write_pcm_samples(raw, [1000, -1000] * round(1.0 * 44100), channels=2)
+            generation = AudioGenerationResult(
+                1,
+                fingerprint_request(request.to_dict()),
+                request.mode,
+                (AudioCandidateRecord(1, "candidate-01", "candidate-01", 1, "raw/candidate-01.wav", "a" * 64),),
+                (),
+                provider="agent-native",
+            )
+            with self.assertRaisesRegex(ValueError, "duration is not exact"):
+                process_audio_candidates(root, request, generation, None, FAKE_FFMPEG, FAKE_FFMPEG)
+
 
 if __name__ == "__main__":
     unittest.main()

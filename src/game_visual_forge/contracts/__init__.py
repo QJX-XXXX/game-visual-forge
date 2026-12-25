@@ -102,7 +102,9 @@ from .video_review import VideoMotionReview
 from .video_quality import VideoQualityReport
 from .comfy_h3 import ComfyH3GenerationRecord, ComfyH3WorkflowReport
 from .audio import (
+    AgentAudioCapabilities,
     AudioGenerationMode,
+    AudioProviderKind,
     AudioUsageProfile,
     AudioSpatialMode,
     AudioIntakeStatus,
@@ -113,6 +115,7 @@ from .audio import (
     AudioSourceRecord,
     AudioProcessedArtifact,
     AudioProcessingResult,
+    LAST_RESORT_FALLBACK_WARNING,
     assess_audio_intake,
     audio_confirmation_sha256,
     canonical_audio_confirmation_summary,
@@ -278,7 +281,9 @@ __all__ = [
     "VideoProviderBackend",
     "VideoMotionReview",
     "VideoQualityReport",
+    "AgentAudioCapabilities",
     "AudioGenerationMode",
+    "AudioProviderKind",
     "AudioUsageProfile",
     "AudioSpatialMode",
     "AudioIntakeStatus",
@@ -289,6 +294,7 @@ __all__ = [
     "AudioSourceRecord",
     "AudioProcessedArtifact",
     "AudioProcessingResult",
+    "LAST_RESORT_FALLBACK_WARNING",
     "assess_audio_intake",
     "audio_confirmation_sha256",
     "canonical_audio_confirmation_summary",

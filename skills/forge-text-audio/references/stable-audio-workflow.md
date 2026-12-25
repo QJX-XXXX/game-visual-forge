@@ -1,6 +1,8 @@
-# Stable Audio workflow
+# Stable Audio workflow (last-resort local fallback only)
 
-The provider uses only the official locally installed `stable-audio-3` Python runtime and the gated model repository `stabilityai/stable-audio-3-small-sfx`. The repository adapter does not implement a model, use an undocumented console command, call a hosted API, download weights, or accept licenses.
+> **Last-resort fallback notice**: Local `stabilityai/stable-audio-3-small-sfx` produces noticeably weaker SFX fidelity than host-native Sound (such as Codex Sound). It must **never** be selected automatically as the primary provider. Use it only when neither host-native Sound, the Codex CLI bridge, nor user-supplied WAVs can fulfill the request (or when the user explicitly insists on editing an unsigned local WAV after declining regeneration) AND the user explicitly confirms `--selection stable-audio-local --allow-fallback`.
+
+The fallback provider uses only the official locally installed `stable-audio-3` Python runtime and the gated model repository `stabilityai/stable-audio-3-small-sfx`. The repository adapter does not implement a model, use an undocumented console command, call a hosted API, download weights, or accept licenses.
 
 ## Manual prerequisites
 
